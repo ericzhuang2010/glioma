@@ -1,0 +1,44 @@
+{
+  "description": "Source files for this subset of the GET glioma analysis. Hashes refer to the original files before editing, including local untracked code.",
+  "files": [
+    {
+      "source": "glioma/scripts/regulatory_strength/oligo_patient_two_celltypes/interpretation/reducers.py",
+      "source_sha256": "23a0477bd9612bbb283fe1b39b33a32f008bf0cbb6afe7e535182eda5c960827",
+      "destination": "src/glioma_regulatory/reducers.py",
+      "changes": "Simplified to the fixed row-100 calculation and a small GeneMatrix class."
+    },
+    {
+      "source": "glioma/scripts/regulatory_strength/oligo_patient_two_celltypes/comparison/gene_id_statistics.py",
+      "source_sha256": "1c1ed0cfb3ac568998b9f2a757eea7de15aa24e92ea406d611b1d0122cdbc182",
+      "destination": "src/glioma_regulatory/statistics.py",
+      "changes": "Removed simulation/report code, use Rscript from PATH, and shortened comments. Statistical calculations retained."
+    },
+    {
+      "source": "glioma/scripts/regulatory_strength/oligo_patient_two_celltypes/comparison/moderated_gene_id.R",
+      "source_sha256": "b80d43790e78b3bdc88b8ef4a020ccb7104dc252a74cafb0ec67747b8afd4ae0",
+      "destination": "src/glioma_regulatory/moderated_gene_id.R",
+      "changes": "Shortened comments; fitting code unchanged."
+    },
+    {
+      "source": "glioma/scripts/regulatory_strength/oligo_patient_two_celltypes/deg/run_edger.R",
+      "source_sha256": "a83901f7e734db42d07596d044b95c8f10171c58b7db1f53b22314390dfeb72a",
+      "use": "adapted statistical workflow; portable entry point rewritten"
+    },
+    {
+      "source": "glioma/scripts/scarlink_comparison_250/04_evaluate_and_plot.py",
+      "source_sha256": "34645a8b5ac9519bd4ac052e75f1c5bf20aa959b43448483227dfac217189ddd",
+      "use": "adapted statistical workflow; portable entry point rewritten"
+    },
+    {
+      "source": "glioma/scripts/archr_comparison/08_evaluate_comparison.py",
+      "source_sha256": "3b246dca084274e9b6f0f71fc2b9b4e49e53283e6a7d95bdc7df4dff32aaf17e",
+      "use": "adapted statistical workflow; portable entry point rewritten"
+    },
+    {
+      "source": "glioma/scripts/regulatory_strength/oligo_patient_two_celltypes/comparison/tests/test_gene_id_statistics.py",
+      "source_sha256": "8de6882d2f805072ec0af02e8f4443e7f4206b205e9c9f49b117e48b56f372c7",
+      "destination": "tests/test_statistics.py",
+      "use": "reference tests adapted to package imports and optional R dependency detection"
+    }
+  ]
+}
