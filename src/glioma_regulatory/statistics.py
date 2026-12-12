@@ -1,7 +1,7 @@
-"""Paired tests for the gene-by-motif matrices.
+"""Stats for comparing the two cell types within each patient.
 
-Use the same normalized differences for every pair-count cutoff. The limma
-prior is fitted separately for each motif and cutoff.
+The normalized differences stay the same when the pair cutoff changes.
+The limma prior needs to be fitted again for each motif and cutoff though.
 """
 
 from __future__ import annotations
@@ -33,7 +33,7 @@ MODERATED_FIELDS = (
 
 
 def quantile_normalize_one_matrix(values: np.ndarray) -> np.ndarray:
-    """Quantile-normalize columns, averaging reference values at ties."""
+    """Quantile normalize the columns. Ties get the mean of their reference values."""
     matrix = np.asarray(values, dtype=np.float64)
     if matrix.ndim != 2 or not np.isfinite(matrix).all():
         raise ValueError("Quantile-normalization input must be a finite 2D matrix")
@@ -44,8 +44,8 @@ def quantile_normalize_one_matrix(values: np.ndarray) -> np.ndarray:
     sorted_values = np.take_along_axis(matrix, order, axis=0)
     reference = sorted_values.mean(axis=1, dtype=np.float64)
     output = np.empty_like(matrix)
-    # Tied scores get the same value. Take the mean directly to avoid
-    # losing precision when the reference values have very different sizes.
+    # Give tied scores the same value. Use the mean directly here because
+    # the reference values can be very different sizes (rounding matters).
     for column in range(columns):
         boundaries = np.r_[0, np.flatnonzero(np.diff(sorted_values[:, column])) + 1, rows]
         for start, end in zip(boundaries[:-1], boundaries[1:]):
@@ -54,10 +54,10 @@ def quantile_normalize_one_matrix(values: np.ndarray) -> np.ndarray:
 
 
 def normalize_complete_pairs(raw_values: np.ndarray, paired_valid: np.ndarray) -> np.ndarray:
-    """Normalize each gene using both cell types and every complete pair.
+    """Normalize one gene at a time, with both cell types together.
 
-    raw_values is [genes, 2, patients, motifs]. Missing pairs stay NaN; zeros
-    are valid scores and still take part in normalization.
+    raw_values has shape [genes, 2, patients, motifs]. Use all complete pairs
+    and leave the missing ones as NaN. A score of zero still counts as data.
     """
     raw = np.asarray(raw_values)
     mask = np.asarray(paired_valid, dtype=bool)
@@ -75,7 +75,7 @@ def normalize_complete_pairs(raw_values: np.ndarray, paired_valid: np.ndarray) -
 
 @lru_cache(maxsize=4096)
 def _signed_rank_cdf(sorted_nonzero_ranks2: tuple[int, ...]) -> np.ndarray:
-    """Get the null CDF for one set of ranks, stored at twice their value."""
+    """Null CDF for a set of ranks. The ranks are doubled to keep them integers."""
     sums = np.asarray([0], dtype=np.int16)
     for rank in sorted_nonzero_ranks2:
         sums = np.r_[sums, sums + rank]
@@ -85,10 +85,10 @@ def _signed_rank_cdf(sorted_nonzero_ranks2: tuple[int, ...]) -> np.ndarray:
 
 
 def exact_signed_rank_rows(rows: np.ndarray) -> dict[str, np.ndarray]:
-    """Exact signed-rank tests, including ties. Drop zeros and missing pairs.
+    """Exact Wilcoxon tests with ties, skipping zeros and missing pairs.
 
-    There are at most ten patients, so enumerating all 2**k sign assignments
-    is small enough. Cache the null distribution when ranks repeat.
+    With at most 10 patients we can just try all 2**k sign combinations.
+    Reuse the null distribution if another row has the same ranks.
     """
     values = np.asarray(rows, dtype=np.float64)
     if values.ndim != 2 or values.shape[1] > 10 or np.isinf(values).any():
@@ -116,7 +116,7 @@ def exact_signed_rank_rows(rows: np.ndarray) -> dict[str, np.ndarray]:
 
 def paired_test_statistics(differences: np.ndarray, complete_pairs: np.ndarray,
                            minimum_pairs: int = 5) -> dict[str, np.ndarray]:
-    """Run paired t-tests and Wilcoxon on the same patient differences."""
+    """Run the t-test and Wilcoxon using the same patient differences."""
     values = np.asarray(differences, dtype=np.float64)
     mask = np.asarray(complete_pairs, dtype=bool)
     if values.ndim != 3 or mask.shape != values.shape[:2] or values.shape[1] > 10:
@@ -139,8 +139,8 @@ def paired_test_statistics(differences: np.ndarray, complete_pairs: np.ndarray,
     centered = rows - mean[:, None]
     variance = np.divide(np.nansum(centered ** 2, axis=1), n - 1,
                          out=np.full(len(rows), np.nan), where=n > 1)
-    # A constant like 0.1 can pick up a tiny variance from rounding.
-    # Handle exact constants separately so they don't get huge t-statistics.
+    # Even a row of all 0.1s can get a tiny variance from rounding.
+    # Set it to zero so we don't get a huge t-statistic for a constant row.
     variance[constant & (n > 1)] = 0
     sd = np.sqrt(variance)
     se = sd / np.sqrt(np.maximum(n, 1))
@@ -184,10 +184,10 @@ def paired_test_statistics(differences: np.ndarray, complete_pairs: np.ndarray,
 
 
 def global_bh(pvalues: np.ndarray, estimable: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
-    """BH across all genes and motifs, counting undefined tests as p=1.
+    """BH correction over all genes x motifs. Count undefined tests as p=1.
 
-    Return q-values and the p-values used for adjustment. Leave the original
-    raw p-values alone. Call separately for each method and pair-count cutoff.
+    Return the q-values and the p-values used in the correction. This doesn't
+    change the original p-values. Run it for each method and cutoff separately.
     """
     raw = np.asarray(pvalues, dtype=np.float64)
     finite = np.isfinite(raw)
@@ -220,11 +220,11 @@ def _array_digest(array: np.ndarray) -> str:
 def run_moderated_tests(differences: str | Path | np.ndarray,
                         eligible_gene_indices: np.ndarray, output_dir: str | Path,
                         minimum_prior_genes: int = 100, rscript: str = "Rscript") -> dict[str, Path]:
-    """Send patient differences to R and run robust limma, one motif at a time.
+    """Send the differences to R for robust limma, one motif at a time.
 
-    Input shape is [genes, patients, motifs]. Passing a .npy path avoids
-    loading the whole array. Output arrays have shape [selected genes, motifs].
-    Check input hashes before reusing a finished run.
+    Input shape: [genes, patients, motifs]. A .npy path lets us read parts of
+    the array without loading it all at once. Output is [selected genes, motifs].
+    If the run is already done, check the hashes before using those results.
     """
     values = np.load(differences, mmap_mode="r") if isinstance(differences, (str, Path)) else np.asarray(differences)
     selected = np.asarray(eligible_gene_indices, dtype=np.int64)
@@ -239,7 +239,7 @@ def run_moderated_tests(differences: str | Path | np.ndarray,
     if version_check.returncode:
         raise RuntimeError("Install the R packages limma and statmod to run moderated tests: " + version_check.stderr)
     versions = version_check.stdout.strip().splitlines()
-    # Check the actual values, since an input file can change at the same path.
+    # Same filename doesn't always mean same data, so hash the values too.
     data_hash = hashlib.sha256()
     for motif in range(values.shape[2]):
         data_hash.update(np.ascontiguousarray(values[selected, :, motif], dtype="<f8").tobytes())

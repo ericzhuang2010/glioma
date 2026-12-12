@@ -1,4 +1,4 @@
-"""Compare GET, SCARlink and ArchR scores against held-out RNA."""
+"""Check GET, SCARlink and ArchR scores against RNA from held-out cells."""
 
 from __future__ import annotations
 
@@ -20,6 +20,7 @@ MODEL_COLUMNS = {
 
 
 def correlation(x, y, metric):
+    # Correlation isn't defined if every value is the same.
     if len(x) < 3 or np.ptp(x) == 0 or np.ptp(y) == 0:
         return float("nan")
     function = stats.spearmanr if metric == "spearman" else stats.pearsonr
@@ -35,7 +36,7 @@ def evaluate(table, output, methods=("GET", "SCARlink", "ArchR"), replicates=100
     frame = pd.read_csv(table, sep="\t", dtype={"gene_id": str}, keep_default_na=False)
     string_axis(frame["gene_id"].to_numpy(dtype=str), "gene_id")
     columns = ["rna_log10_cpm1", *[MODEL_COLUMNS[method] for method in methods]]
-    # Use the same genes for every method, including the bootstrap below.
+    # Keep genes with data for all the methods so it's a fair comparison.
     numeric = frame[columns].replace({"": np.nan, "NA": np.nan}).astype(float)
     finite = np.isfinite(numeric)
     panel = frame.loc[finite.all(axis=1)].copy()
@@ -54,6 +55,7 @@ def evaluate(table, output, methods=("GET", "SCARlink", "ArchR"), replicates=100
     rng = np.random.default_rng(seed)
     draws = np.full((replicates, len(methods)), np.nan)
     for replicate in range(replicates):
+        # use the same sampled genes for each method in this draw
         index = rng.integers(0, len(panel), len(panel))
         for i, method in enumerate(methods):
             draws[replicate, i] = correlation(values[index, i + 1], truth[index], "spearman")

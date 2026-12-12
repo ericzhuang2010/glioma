@@ -1,4 +1,4 @@
-"""Turn GET gradients into one motif vector per gene."""
+"""Get one row of motif scores per gene from the GET gradients."""
 
 import numpy as np
 
@@ -10,7 +10,7 @@ def gradient_times_input(jacobian, model_input):
 
 
 def reduce_records(contribution):
-    # Row 100 is the selected promoter peak. Accessibility is the last column.
+    # row 100 is the promoter peak we picked; the last column is Accessibility
     if contribution.ndim not in (2, 3):
         raise ValueError("Expected [regions, features] or [batch, regions, features]")
     if contribution.shape[-2] <= 100 or contribution.shape[-1] < 2:
@@ -19,7 +19,7 @@ def reduce_records(contribution):
 
 
 class GeneMatrix:
-    """Collect the selected records. Genes without a record stay NaN."""
+    """Store the scores. Leave a NaN row if there's no record for a gene."""
 
     def __init__(self, gene_count, motif_count):
         if gene_count <= 0 or motif_count <= 0:
@@ -48,7 +48,7 @@ class GeneMatrix:
         if not np.isfinite(predictions).all() or not np.isfinite(observations).all():
             raise ValueError("Predictions and observations must be finite")
 
-        # A second record usually means the peak-selection step was skipped.
+        # There should only be one record per gene after picking the peaks.
         if len(set(indices)) != len(indices) or np.any(self.counts[indices] != 0):
             raise ValueError("A gene has more than one selected record")
         self.values[indices] = vectors
@@ -58,7 +58,7 @@ class GeneMatrix:
 
     def arrays(self):
         valid = self.counts > 0
-        # Check after the float32 conversion too, in case anything overflowed.
+        # check again since converting to float32 can overflow
         if not np.isfinite(self.values[valid]).all():
             raise ValueError("Nonfinite values in the finished matrix")
         if not np.isnan(self.values[~valid]).all():

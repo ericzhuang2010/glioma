@@ -1,5 +1,6 @@
 #!/usr/bin/env Rscript
-# Paired pseudobulk DEG. Positive logFC means higher in the tested cell type.
+# DEG using the summed RNA counts for each patient and cell type.
+# positive logFC = higher in the tested cell type
 suppressPackageStartupMessages(library(edgeR))
 if (!requireNamespace("statmod", quietly = TRUE)) stop("Install statmod for robust fitting")
 args <- commandArgs(trailingOnly = TRUE)
@@ -34,13 +35,14 @@ if (any(!nzchar(trimws(counts_frame$gene_id))) ||
     any(vapply(samples[, required], function(x) any(!nzchar(trimws(x))), logical(1L)))) {
     stop("Identifiers must be nonempty")
 }
+# Put count columns in the same order as the sample table.
 counts <- as.matrix(counts_frame[, samples$sample_id, drop = FALSE])
 suppressWarnings(storage.mode(counts) <- "double")
 if (any(!is.finite(counts)) || any(counts < 0) || any(counts != floor(counts)) ||
     any(colSums(counts) <= 0)) stop("Counts must be finite nonnegative integers with positive libraries")
 rownames(counts) <- counts_frame$gene_id
 samples$patient_id <- factor(samples$patient_id)
-# Use simple labels so cell-type names don't change the coefficient name.
+# Short labels keep the coefficient name the same for different cell types.
 samples$condition <- factor(ifelse(samples$cell_type == tested, "tested", "reference"),
                             levels = c("reference", "tested"))
 design <- model.matrix(~ patient_id + condition, data = samples)
@@ -51,6 +53,7 @@ y <- DGEList(counts = counts, samples = samples)
 keep <- filterByExpr(y, group = samples$condition, min.count = 10, min.total.count = 15,
                      large.n = 10, min.prop = 0.7)
 if (!any(keep)) stop("Expression filtering removed all genes")
+# recalculate library sizes after filtering, then do TMM
 y <- y[keep, , keep.lib.sizes = FALSE]
 y <- calcNormFactors(y, method = "TMM")
 y <- estimateDisp(y, design, robust = TRUE)

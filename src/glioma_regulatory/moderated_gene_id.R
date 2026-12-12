@@ -1,6 +1,6 @@
 #!/usr/bin/env Rscript
-# Called by statistics.py, once for each pair-count cutoff.
-# Python writes motif x gene x patient as little-endian float64 values.
+# statistics.py runs this for each pair cutoff
+# Python saves the numbers in motif, gene, patient order as little-endian float64.
 suppressPackageStartupMessages(library(limma))
 suppressPackageStartupMessages(library(statmod))
 args <- commandArgs(trailingOnly = TRUE)
@@ -23,7 +23,7 @@ diagnostics <- file(file.path(output_dir, "motif_prior_diagnostics.tsv"), "wt")
 writeLines(paste(c("motif_index", "eligible_genes", "prior_pool_genes", "all_zero_genes",
                   "zero_variance_genes", "ok_genes", "failed_genes", "df_prior_min",
                   "df_prior_max", "variance_prior_min", "variance_prior_max", "warnings", "error"), collapse = "\t"), diagnostics)
-# The input is already paired differences, so only fit an intercept.
+# Already subtracted the two cell types in Python, so just fit an intercept.
 design <- matrix(1, nrow = n_patients, ncol = 1L)
 colnames(design) <- "mean_paired_difference"
 sanitize <- function(value) gsub("[\t\r\n]+", " ", paste(unique(value), collapse = "; "))
@@ -53,6 +53,7 @@ for (motif in seq_len(n_motifs)) {
     warning_messages <- character()
     error_message <- ""
     if (sum(pool) < minimum_prior_genes) {
+        # not enough genes to estimate the prior
         out$moderated_status[pool] <- 3L
     } else {
         fit <- tryCatch(withCallingHandlers({
@@ -79,7 +80,7 @@ for (motif in seq_len(n_motifs)) {
             statistic <- as.numeric(fit$t[, 1L])
             p_value <- as.numeric(fit$p.value[, 1L])
             se <- as.numeric(fit$stdev.unscaled[, 1L]) * sqrt(posterior)
-            # The fitted intercept should match the mean patient difference.
+            # Check that limma's intercept matches the mean difference.
             agrees <- abs(coefficient - effect[pool]) <= 1e-10 * pmax(1, abs(effect[pool]))
             valid <- agrees & is.finite(residual) & residual > 0 &
                      is.finite(prior) & prior > 0 & is.finite(posterior) & posterior > 0 &

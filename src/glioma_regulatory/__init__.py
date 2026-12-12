@@ -1,1 +1,1 @@
-"""GET regulatory-strength analysis for glioma."""
+"""Code for the glioma project, using GET scores."""

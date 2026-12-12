@@ -1,4 +1,4 @@
-"""Build a gene-by-motif matrix from GET records."""
+"""Put GET scores into a matrix: genes are rows, motifs are columns."""
 
 from __future__ import annotations
 
@@ -31,7 +31,7 @@ def write_matrix(output, gene_ids, features, matrix):
     arrays = matrix.arrays()
     output = Path(output)
     output.parent.mkdir(parents=True, exist_ok=True)
-    # Don't overwrite an earlier run.
+    # "x" makes this stop if the file is already there
     with output.open("xb") as handle:
         np.savez_compressed(
             handle, schema_version=np.array(1), gene_ids=gene_ids,
@@ -40,7 +40,7 @@ def write_matrix(output, gene_ids, features, matrix):
 
 
 def build_from_records(records_path, output):
-    """Read an NPZ with one already selected record per gene."""
+    """Read the NPZ after choosing one record per gene."""
     with np.load(records_path, allow_pickle=False) as records:
         genes = string_axis(records["gene_ids"], "gene_ids")
         features = validate_features(records["feature_names"])
@@ -64,10 +64,10 @@ def build_from_records(records_path, output):
 
 
 def build_from_get(model, batches, gene_ids, feature_names, output):
-    """Run GET on batches made from the shared TSS/peak mapping.
+    """Run GET on batches that use the same TSS/peak choices.
 
-    Load the weights, call model.eval(), and move the batches to the device first.
-    Each batch needs gene_id and strand, plus the usual GET inputs.
+    Load the model weights and call model.eval() first. The batches also need
+    to be on the right device, with gene_id and strand added to the GET inputs.
     """
     import torch
 
@@ -104,7 +104,7 @@ def build_from_get(model, batches, gene_ids, feature_names, output):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--records", required=True, help="Preselected GET attribution NPZ")
+    parser.add_argument("--records", required=True, help="GET NPZ with one chosen record per gene")
     parser.add_argument("--output", required=True)
     args = parser.parse_args()
     build_from_records(args.records, args.output)

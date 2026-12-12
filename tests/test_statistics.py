@@ -1,4 +1,4 @@
-"""Compare the paired tests with small examples and scipy/limma results."""
+"""Small examples to check the stats, plus comparisons with scipy and limma."""
 from __future__ import annotations
 
 import itertools
@@ -47,8 +47,8 @@ def test_quantile_ties_and_missing_pairs_use_all_valid_views():
     actual = core.normalize_complete_pairs(raw, mask)
     assert actual.dtype == np.float64
     assert np.isnan(actual[0, :, 1]).all()
-    assert actual[0, 0, 0, 0] == actual[0, 0, 0, 1]  # tied observed zeros
-    assert actual[0, 0, 0, 0] > 0  # valid zero is not missing
+    assert actual[0, 0, 0, 0] == actual[0, 0, 0, 1]  # these were both zero before normalization
+    assert actual[0, 0, 0, 0] > 0  # zero scores aren't missing data
     matrix = raw[0][:, mask[0], :].reshape(4, 4).T.astype(float)
     reference = np.sort(matrix, axis=0).mean(axis=1)
     expected = np.empty_like(matrix)
@@ -130,7 +130,7 @@ def test_exact_nonbinary_constants_are_not_rounded_into_tiny_positive_variance()
     mask = np.zeros((6, 10), dtype=bool)
     for index, count in enumerate(range(5, 11)):
         mask[index, :count] = True
-        # The second motif is almost constant, but still has real variation.
+        # motif 2 is very close to constant, but not exactly
         differences[index, 0, 1] = np.nextafter(0.1, 1)
     result = core.paired_test_statistics(differences, mask)
     assert np.all(result["paired_t_status"][:, 0] == 2)
@@ -168,7 +168,7 @@ def test_real_limma_variable_degrees_and_constant_statuses(tmp_path):
     prior = np.load(result["moderated_variance_prior"])
     posterior = np.load(result["moderated_variance_posterior"])
     assert np.all(prior[:-2] > 0) and np.all(posterior[:-2] > 0)
-    # Recompute the p-values from the fitted variance and degrees of freedom.
+    # Work out the p-values again from limma's variance and degrees of freedom.
     with np.errstate(invalid="ignore", divide="ignore"):
         se = np.sqrt(posterior / np.isfinite(D).sum(axis=1))
         t = np.nanmean(D, axis=1) / se

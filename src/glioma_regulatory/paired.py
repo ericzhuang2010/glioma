@@ -1,4 +1,4 @@
-"""Compare malignant and oligodendrocyte matrices, pairing by patient."""
+"""Compare the two cell types, matching samples from the same patient."""
 
 from __future__ import annotations
 
@@ -41,6 +41,7 @@ def load_cube(manifest_path, tested, reference):
             current_motifs = string_axis(matrix["motif_names"], "motif_names")
             if genes is None:
                 genes, motifs = current_genes, current_motifs
+                # order here is gene, cell type, patient, motif
                 raw = np.full((len(genes), 2, len(patients), len(motifs)), np.nan)
             if not np.array_equal(genes, current_genes) or not np.array_equal(motifs, current_motifs):
                 raise ValueError("All matrices must use the same ordered gene and motif axes")
@@ -62,7 +63,7 @@ def compare(manifest, tested, reference, output, minimum_pairs=5, exact_pairs=No
         raise ValueError("minimum_pairs must be between five and the cohort size")
     if exact_pairs is not None and not minimum_pairs <= exact_pairs <= len(patients):
         raise ValueError("exact_pairs must be within the requested pair-count range")
-    # The cutoff selects genes, not patients. Keep all complete pairs for each gene.
+    # A gene with 8 pairs still uses all 8 when the cutoff is 5.
     eligible = complete.sum(axis=1) >= minimum_pairs
     if exact_pairs is not None:
         eligible &= complete.sum(axis=1) == exact_pairs
@@ -86,6 +87,7 @@ def compare(manifest, tested, reference, output, minimum_pairs=5, exact_pairs=No
         "motif": np.tile(motifs, len(selected)),
     }
     for method in ("wilcoxon", "paired_t", "moderated"):
+        # seperate BH correction for each test
         if f"{method}_p" in results:
             results[f"{method}_q"], _ = global_bh(results[f"{method}_p"])
     for field, values in results.items():

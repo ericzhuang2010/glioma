@@ -1,4 +1,4 @@
-"""Checks for matrix files, patient pairing, benchmark genes and DEG direction."""
+"""Try the scripts with fake data and check a few things that could go wrong."""
 
 import json
 from pathlib import Path
@@ -40,6 +40,7 @@ def test_get_batches(demo, tmp_path):
     torch = pytest.importorskip("torch")
 
     class FakeGET:
+        # Just enough of GET to check the matrix code without loading a model.
         training = False
 
         def interpret_transient_step(self, batch, focus, strands):
@@ -64,6 +65,7 @@ def test_pairing_missing_gene_and_axis_rejection(demo, tmp_path):
         fields = dict(matrix)
     fields["regulatory_strength"][0] = np.nan
     fields["gene_valid"][0] = False
+    # This gene now has only 4 pairs, so it should get left out.
     np.savez(first, **fields)
     output = tmp_path / "paired"
     compare(demo / "views.tsv", "Malignant", "Oligodendrocyte", output)
@@ -82,6 +84,7 @@ def test_pairing_missing_gene_and_axis_rejection(demo, tmp_path):
 def test_benchmark_shared_panel_and_paired_bootstrap(demo, tmp_path):
     source = demo / "benchmark.tsv"
     frame = pd.read_csv(source, sep="\t")
+    # Identical predictions should give a difference of zero on every draw.
     frame["scarlink_prediction_mean"] = frame["get_prediction_primary"]
     frame.loc[0, "archr_gene_score"] = np.nan
     frame.to_csv(source, sep="\t", index=False)
@@ -113,6 +116,7 @@ def test_edger_direction_and_fractional_count_rejection(demo, tmp_path):
     subprocess.run([*command, str(reverse), "Oligodendrocyte", "Malignant"], check=True, capture_output=True)
     a = pd.read_csv(forward / "deg.tsv", sep="\t").set_index("gene_id")
     b = pd.read_csv(reverse / "deg.tsv", sep="\t").set_index("gene_id").loc[a.index]
+    # Swapping the cell types should flip logFC but keep the same p-values.
     np.testing.assert_allclose(a.logFC, -b.logFC, atol=1e-8)
     np.testing.assert_allclose(a.PValue, b.PValue, atol=1e-8)
     assert a.loc[[f"demo_gene_{i:03d}" for i in range(40)], "logFC"].median() > 0
